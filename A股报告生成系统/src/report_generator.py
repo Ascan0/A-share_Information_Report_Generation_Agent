@@ -12,6 +12,7 @@ from datetime import datetime
 from typing import Dict, List
 import os
 import platform
+import tempfile
 from loguru import logger
 
 
@@ -283,7 +284,17 @@ class ReportGenerator:
     def save_report(self, output_path: str):
         """保存报告到文件"""
         try:
-            self.document.save(output_path)
+            # Only expose the final filename after python-docx has finished the ZIP.
+            with tempfile.NamedTemporaryFile(
+                dir=os.path.dirname(os.path.abspath(output_path)), suffix=".tmp", delete=False
+            ) as tmp:
+                temporary_path = tmp.name
+            try:
+                self.document.save(temporary_path)
+                os.replace(temporary_path, output_path)
+            finally:
+                if os.path.exists(temporary_path):
+                    os.unlink(temporary_path)
             logger.info(f"报告已保存至: {output_path}")
         except Exception as e:
             logger.error(f"保存报告失败: {e}")

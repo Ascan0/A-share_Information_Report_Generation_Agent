@@ -80,9 +80,9 @@ class WorkflowStateStore:
     def artifact_path(self, stock_code: str, name: str) -> Path:
         return self.cache_dir / stock_code / f"{name}.json"
 
-    def start(self, stock_code: str) -> Dict:
+    def start(self, stock_code: str, context: str = "") -> Dict:
         previous = self.load(stock_code)
-        if previous.get("status") in {"running", "failed"}:
+        if previous.get("status") in {"running", "failed"} and previous.get("context") == context:
             previous["status"] = "running"
             previous["updated_at"] = _now()
             previous["last_error"] = None
@@ -91,6 +91,7 @@ class WorkflowStateStore:
 
         state = {
             "run_id": str(uuid.uuid4()),
+            "context": context,
             "stock_code": stock_code,
             "status": "running",
             "created_at": _now(),

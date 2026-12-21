@@ -33,3 +33,7 @@ config/.env
 # OS files
 .DS_Store
 _nul
+
+A股报告生成系统/data/preview/
+A股报告生成系统/data/last_batch.json
+A股报告生成系统/data/offline/

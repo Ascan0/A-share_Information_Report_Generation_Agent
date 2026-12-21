@@ -42,6 +42,26 @@ python batch_generate.py --dry-run --limit 1
 python batch_generate.py
 ```
 
+## 分批生成与失败恢复
+
+在 `A股报告生成系统/` 下运行，批量任务请使用 `batch_generate.py`。
+
+```bash
+python batch_generate.py --limit 10
+python batch_generate.py --only-failed
+```
+
+第一条命令按清单顺序处理至多 10 个不同代码，包含跳过项。再次执行可处理下一批。第二条只重试当前清单中记录为失败的代码，不挪动普通批次进度。已有同名 Word 文件仍会跳过。要生成新的报告，请使用新的输出目录。
+
+| 参数 | 默认输出与状态目录 | 网络调用 |
+| --- | --- | --- |
+| 无 | `output/` 和 `data/` | 行情和模型 |
+| `--dry-run` | `output/preview/` 和 `data/preview/` | 仍会请求行情 |
+| 仅 `--offline-fixtures DIR` | `output/offline/` 和 `data/offline/` | 仍会请求模型 |
+| 同时使用这两个参数 | `output/preview/` 和 `data/preview/` | 不请求行情或模型 |
+
+显式指定的 `--output-dir` 和 `--state-dir` 优先。请为不同用途分配独立目录。每次有任务执行后，状态目录的 `last_batch.json` 会记录本批次逐项结果。它只保存最近一次批次。详见[续跑规则](A股报告生成系统/QUICKSTART.md#断点续跑)。
+
 ## 工作流
 
 ```text
