@@ -1,8 +1,46 @@
-# A-share Information Report Generation Workflow
+# A-Share Research · A 股研报生成工具
 
-面向 A 股初步调研的信息汇总与研报生成工作流。系统串联数据采集、财务口径清洗、数据质量检查、本地知识检索、LLM 章节生成和 Word 导出，并支持失败记录与阶段恢复。
+输入一组 A 股代码，批量生成 Word 研究报告。程序先核对财务数据的报告期，再检索本地资料并为引用片段编号，最后由大模型分章节撰写报告。任务中断后可以从已保存的阶段继续。
 
-> 项目用于信息整理与工程实践，不构成投资建议。
+[离线体验](#离线体验) · [接入真实数据](#快速开始) · [本地知识库](#本地知识库) · [工作流](#工作流)
+
+![A-Share Research 财务图表与研究报告](docs/design/cover.jpg)
+
+> 本项目用于信息整理和工程实践，不构成投资建议。
+
+## 离线体验
+
+使用 Python 3.11 或 3.12，在仓库根目录运行以下命令。安装依赖后，示例读取[本地测试数据](A股报告生成系统/tests/fixtures/000001.json)，无需 API 密钥，也不会访问行情或模型服务。
+
+```bash
+cd A股报告生成系统
+python -m pip install -r requirements.txt
+python batch_generate.py --dry-run --no-rag --limit 1 \
+  --stock-file tests/fixtures/stocks.txt \
+  --offline-fixtures tests/fixtures \
+  --output-dir .test-output \
+  --state-dir .test-state
+```
+
+打开 `.test-output/平安银行.docx` 检查章节与排版。示例使用测试数据和模拟文本，仅用于验证流程。
+
+## 快速开始
+
+在 `A股报告生成系统/` 目录安装依赖后，首次运行请复制示例配置。已有 `config/.env` 时跳过复制。
+
+```bash
+cp config/.env.example config/.env
+```
+
+在 `config/.env` 中配置模型服务，在 `data/stocks_code.txt` 中每行填写一个六位股票代码。详见[配置指南](A股报告生成系统/QUICKSTART.md)。
+
+```bash
+# 先验证一只股票的数据获取和报告流程，跳过真实模型调用
+python batch_generate.py --dry-run --limit 1
+
+# 使用已配置的模型批量生成报告
+python batch_generate.py
+```
 
 ## 工作流
 
@@ -20,33 +58,6 @@
 - `src/data_quality.py`：关键数据门禁与降级状态
 - `src/rag/`：带证据编号的轻量 TF-IDF 检索
 - `src/report_generator.py`：跨平台字体配置和 Word 导出
-
-## 快速开始
-
-```bash
-cd A股报告生成系统
-pip install -r requirements.txt
-cp config/.env.example config/.env
-python batch_generate.py
-```
-
-运行前需要在 `config/.env` 中配置模型服务，并在 `data/stocks_code.txt` 中添加待生成报告的股票代码。
-
-可以先用 dry-run 验证流程：
-
-```bash
-python batch_generate.py --dry-run --limit 1
-```
-
-完全离线、不访问行情或模型 API 的回归验证：
-
-```bash
-python batch_generate.py --dry-run --no-rag --limit 1 \
-  --stock-file tests/fixtures/stocks.txt \
-  --offline-fixtures tests/fixtures \
-  --output-dir .test-output \
-  --state-dir .test-state
-```
 
 ## 可替换 API
 
