@@ -129,7 +129,9 @@ python batch_generate.py --no-rag
 
 - `--limit N`：本次最多处理 N 只股票
 - `--start-from CODE`：从指定股票代码开始处理
-- `--retry-failed`：重新尝试失败 3 次以上的股票
+- `--only-failed` 只重试清单内有失败记录的代码，普通批次进度保持不变。
+- `--retry-failed` 在普通批次中解除失败次数限制。
+- 查看[批次与缓存边界](QUICKSTART.md#断点续跑)，包括试跑隔离、进度匹配和结果清单。
 - `--output-dir PATH`：指定报告输出目录
 - `--dry-run`：不调用 DashScope API，仅验证流程和文档输出
 - `--offline-fixtures PATH`：读取标准化 JSON 样例，不访问行情 API

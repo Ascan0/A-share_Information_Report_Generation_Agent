@@ -7,6 +7,7 @@ A股上市公司研究报告自动生成系统 - 主程序（优化版）
 import os
 import sys
 import argparse
+import hashlib
 import json
 import pandas as pd
 from dataclasses import replace
@@ -64,8 +65,9 @@ class ResearchReportGenerator:
         self.project_dir = os.path.dirname(os.path.dirname(__file__))
         self.knowledge_base_dir = knowledge_base_dir or os.path.join(self.project_dir, 'knowledge_base')
         self.offline_fixture_dir = Path(offline_fixture_dir) if offline_fixture_dir else None
+        self.output_mode = "preview" if dry_run else "offline" if offline_fixture_dir else ""
         self.state_store = WorkflowStateStore(
-            state_dir or os.path.join(self.project_dir, 'data')
+            state_dir or os.path.join(self.project_dir, "data", self.output_mode)
         )
         self.rag_retriever = None
 
@@ -508,7 +510,18 @@ class ResearchReportGenerator:
             生成的报告文件路径
         """
         logger.info(f"开始生成股票 {stock_code} 的研究报告")
-        state = self.state_store.start(stock_code)
+        fixture = self.offline_fixture_dir / f"{stock_code}.json" if self.offline_fixture_dir else None
+        context = {
+            "dry_run": self.dry_run,
+            "fixture": str(fixture.resolve()) if fixture else None,
+            "fixture_hash": hashlib.sha256(fixture.read_bytes()).hexdigest() if fixture and fixture.is_file() else None,
+            "market": [self.settings.market_data_provider, self.settings.market_data_base_url,
+                       self.settings.market_data_comprehensive_path],
+            "model": [self.settings.llm_provider, self.settings.llm_base_url, self.settings.llm_model],
+            "rag": [self.rag_enabled, self.rag_top_k, str(Path(self.knowledge_base_dir).resolve())],
+        }
+        fingerprint = hashlib.sha256(json.dumps(context, sort_keys=True).encode()).hexdigest()
+        state = self.state_store.start(stock_code, context=fingerprint)
         active_stage = "fetch_data"
 
         try:
@@ -525,7 +538,8 @@ class ResearchReportGenerator:
                     if not fixture_path.exists():
                         raise FileNotFoundError(f"找不到离线样例: {fixture_path}")
                     processed_data = json.loads(fixture_path.read_text(encoding="utf-8"))
-                    processed_data.setdefault("symbol", stock_code)
+                    if processed_data.setdefault("symbol", stock_code) != stock_code:
+                        raise ValueError("离线样例的股票代码与请求不匹配")
                     self.state_store.mark_stage(
                         stock_code, "fetch_data", "completed", str(fixture_path)
                     )
@@ -567,13 +581,22 @@ class ResearchReportGenerator:
             active_stage = "generate_sections"
             logger.info("步骤 4/5: 生成报告章节...")
             self.state_store.mark_stage(stock_code, active_stage, "running")
-            section_cache = self.state_store.load_artifact(stock_code, "report_sections")
+            # Never mix a new report with partial chapters from a previous run.
+            input_hash = hashlib.sha256(Path(artifact).read_bytes()).hexdigest()
+            cached = self.state_store.load_artifact(stock_code, "report_sections")
+            section_cache = {}
+            if (cached.get("run_id") == state["run_id"] and cached.get("input_hash") == input_hash
+                    and isinstance(cached.get("sections"), dict)):
+                section_cache = cached["sections"]
+
+            def persist_sections() -> str:
+                return self.state_store.save_artifact(stock_code, "report_sections", {
+                    "run_id": state["run_id"], "input_hash": input_hash, "sections": section_cache,
+                })
 
             def save_section(section_key: str, content: str) -> None:
                 section_cache[section_key] = content
-                self.state_store.save_artifact(
-                    stock_code, "report_sections", section_cache
-                )
+                persist_sections()
 
             report_content = self.qianwen_client.generate_full_report(
                 processed_data,
@@ -581,9 +604,7 @@ class ResearchReportGenerator:
                 on_section=save_section,
             )
             section_cache = report_content['sections']
-            section_artifact = self.state_store.save_artifact(
-                stock_code, "report_sections", section_cache
-            )
+            section_artifact = persist_sections()
             self.state_store.mark_stage(
                 stock_code, active_stage, "completed", section_artifact
             )
@@ -603,7 +624,7 @@ class ResearchReportGenerator:
             self.report_generator.generate_full_report(final_report)
 
             if not output_path:
-                output_dir = os.path.join(self.project_dir, 'output')
+                output_dir = os.path.join(self.project_dir, 'output', self.output_mode)
                 os.makedirs(output_dir, exist_ok=True)
                 stock_name = processed_data['stock_name']
                 for char in ['<', '>', ':', '"', '/', '\\', '|', '?', '*']:
